@@ -985,3 +985,44 @@ test_fail_snowflake_subscripted_cast_to_shorthand:
     rules:
       convention.casting_style:
         preferred_type_casting_style: shorthand
+
+test_fail_one_argument_cast_prefer_shorthand:
+  # Incomplete casts can't be rewritten, but mustn't crash the rule.
+  fail_str: SELECT CAST(a), CONVERT(a), CAST() FROM t
+  configs:
+    rules:
+      convention.casting_style:
+        preferred_type_casting_style: shorthand
+
+test_fail_one_argument_cast_prefer_cast:
+  fail_str: SELECT CONVERT(a) FROM t
+  configs:
+    rules:
+      convention.casting_style:
+        preferred_type_casting_style: cast
+
+test_fail_one_argument_cast_prefer_convert:
+  fail_str: SELECT CAST(a) FROM t
+  configs:
+    rules:
+      convention.casting_style:
+        preferred_type_casting_style: convert
+
+test_pass_one_argument_cast_after_cast:
+  pass_str: SELECT CAST(a AS int), CONVERT(b) FROM t
+
+test_pass_one_argument_cast_after_convert:
+  pass_str: SELECT CONVERT(int, a), CAST(b) FROM t
+
+test_pass_one_argument_cast_after_shorthand:
+  pass_str: SELECT a::int, CAST(b), CONVERT(c) FROM t
+
+test_fail_hive_cast_to_row_type:
+  # Hive parses `ROW(...)` as part of the expression, leaving one argument.
+  fail_str: SELECT CAST(ROW(a, b) AS ROW(c bigint)) FROM t
+  configs:
+    core:
+      dialect: hive
+    rules:
+      convention.casting_style:
+        preferred_type_casting_style: shorthand

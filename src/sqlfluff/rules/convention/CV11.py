@@ -397,8 +397,9 @@ class Rule_CV11(BaseRule):
                     convert_content = self._get_children(bracketed)
                     # We only care about 2-arguments convert
                     # some dialects allow an optional 3rd argument e.g TSQL
-                    # which cannot be rewritten into CAST
-                    if len(convert_content) > 2:
+                    # which cannot be rewritten into CAST. Incomplete calls
+                    # with fewer arguments can't be rewritten either.
+                    if len(convert_content) != 2:
                         # set previous_skipped
                         if previous_skipped is None:
                             # Only update prior_type_casting_style
@@ -443,7 +444,7 @@ class Rule_CV11(BaseRule):
                 ).children(sp.is_type("bracketed"))
                 if current_type_casting_style == "cast":
                     cast_content = self._get_children(bracketed)
-                    if len(cast_content) > 2:
+                    if len(cast_content) != 2:
                         return None
 
                     fixes = self._convert_fix_list(
@@ -471,7 +472,7 @@ class Rule_CV11(BaseRule):
                 if current_type_casting_style == "cast":
                     # Get the content of CAST
                     cast_content = self._get_children(bracketed)
-                    if len(cast_content) > 2:
+                    if len(cast_content) != 2:
                         return None
 
                     fixes = self._shorthand_fix_list(
@@ -481,7 +482,7 @@ class Rule_CV11(BaseRule):
                     )
                 elif current_type_casting_style == "convert":
                     convert_content = self._get_children(bracketed)
-                    if len(convert_content) > 2:
+                    if len(convert_content) != 2:
                         return None
 
                     if context.dialect.name in _REVERSED_CONVERT_DIALECTS:
@@ -517,8 +518,29 @@ class Rule_CV11(BaseRule):
             current_type_casting_style
             and current_type_casting_style != self.preferred_type_casting_style
         ):
-            convert_content = None
-            cast_content = None
+            description = (
+                "Used type casting style is different from"
+                " the preferred type casting style."
+            )
+            # Only a call with a value and a type can be rewritten. Some dialects
+            # allow a third argument, and incomplete calls have fewer.
+            if (
+                current_type_casting_style != "shorthand"
+                and len(
+                    self._get_children(
+                        functional_context.segment.children(
+                            sp.is_type("function_contents")
+                        ).children(sp.is_type("bracketed"))
+                    )
+                )
+                != 2
+            ):
+                return LintResult(
+                    anchor=context.segment,
+                    memory=context.memory,
+                    description=description,
+                )
+
             if self.preferred_type_casting_style == "cast":
                 if current_type_casting_style == "convert":
                     bracketed = functional_context.segment.children(
@@ -602,19 +624,10 @@ class Rule_CV11(BaseRule):
                             convert_content[0],
                         )
 
-            # Don't fix if there's too much content.
-            if (convert_content and len(convert_content) > 2) or (
-                cast_content and len(cast_content) > 2
-            ):
-                fixes = []
-
             return LintResult(
                 anchor=context.segment,
                 memory=context.memory,
                 fixes=fixes,
-                description=(
-                    "Used type casting style is different from"
-                    " the preferred type casting style."
-                ),
+                description=description,
             )
         return None
